@@ -1,4 +1,5 @@
 const { app, BrowserWindow, session, desktopCapturer, Menu, ipcMain, shell, dialog } = require('electron');
+const { Worker } = require('worker_threads');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -170,6 +171,16 @@ if (!app.requestSingleInstanceLock()) {
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow().loadURL(APP_URL);
     });
+  });
+
+  // Chromium can take half a minute to unwind a screen capture on a busy computer.
+  // Until then Nearcast could not be opened again, so save and end at once. The main
+  // thread is the one that gets stuck, so another one ends the program.
+  app.on('will-quit', (event) => {
+    if (!app.isReady()) return;
+    event.preventDefault();
+    session.defaultSession.flushStorageData();
+    new Worker("setTimeout(() => process.kill(process.pid, 'SIGKILL'), 400)", { eval: true });
   });
 
   app.on('window-all-closed', () => {
