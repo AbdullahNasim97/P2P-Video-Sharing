@@ -164,7 +164,7 @@ export async function openPhone(saved = {}) {
   code ??= await phoneCode();
   const url = base.replace('127.0.0.1', 'localhost');
   const tab = await openTab(`${url}manifest.webmanifest`);
-  await tab.until(`location.href.startsWith('${url}')`, 'the phone page');
+  await tab.until(`location.href.startsWith('${url}') && document.readyState === 'complete' && !!document.body`, 'the phone page');
   await tab.eval(`Object.entries(${JSON.stringify(saved)}).forEach(([k, v]) => localStorage.setItem(k, v))`);
   await tab.eval(`void (0, eval)(${JSON.stringify(code)})`);
   await tab.until('window.phone', 'the phone code to start');
