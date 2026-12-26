@@ -474,6 +474,15 @@ class MobilePeerManager {
       if (pc.signalingState === 'have-local-offer') {
         // Both sides offered at once. Same rule as the web app: the greater ID gives way.
         if ((signalingService.getSocketId() || this.myId) <= from) return;
+        if (!pc.remoteDescription) {
+          // Undoing the very first offer sometimes leaves the library without any ICE
+          // gathering, so the two never connect. Answer from a new connection instead.
+          const early = this.pendingCandidates.get(from);
+          this.dropPeer(from);
+          if (early) this.pendingCandidates.set(from, early);
+          void this.handleOffer(from, offer);
+          return;
+        }
         await pc.setLocalDescription(new RTCSessionDescription({ type: 'rollback', sdp: '' }));
         this.needsOffer.add(from);
       }

@@ -320,16 +320,17 @@ export class PeerManager {
     try {
       console.log(`[WebRTC] Initiating offer for ${peerId.slice(0, 6)}`);
       await pc.setLocalDescription();
+      if (this.peers[peerId] !== pc) return; // replaced meanwhile, see handleOffer
       this.socket.emit('offer', { offer: pc.localDescription, to: peerId });
     } catch (err) {
-      console.error(`[WebRTC] startNegotiation error for ${peerId.slice(0, 6)}:`, err);
+      if (this.peers[peerId] === pc) console.error(`[WebRTC] startNegotiation error for ${peerId.slice(0, 6)}:`, err);
     } finally {
-      this.makingOffer[peerId] = false;
+      if (this.peers[peerId] === pc) this.makingOffer[peerId] = false;
     }
   }
 
   public async handleOffer(peerId: string, offer: RTCSessionDescriptionInit): Promise<void> {
-    const pc = this.peers[peerId] ?? this.create(peerId);
+    let pc = this.peers[peerId] ?? this.create(peerId);
     const isPolite = this.isPolite(peerId);
 
     try {
@@ -346,8 +347,14 @@ export class PeerManager {
       }
 
       if (offerCollision && isPolite) {
-        console.log(`[WebRTC] Polite peer rolling back colliding offer for ${peerId.slice(0, 6)}`);
-        await pc.setLocalDescription({ type: 'rollback' });
+        console.log(`[WebRTC] Polite peer gives way to the offer from ${peerId.slice(0, 6)}`);
+        if (pc.remoteDescription) {
+          await pc.setLocalDescription({ type: 'rollback' });
+        } else {
+          // Undoing the very first offer sometimes leaves Chromium without any ICE
+          // gathering, so the two never connect. Start over instead.
+          pc = this.create(peerId);
+        }
         this.needNegotiation[peerId] = true;
       }
 
