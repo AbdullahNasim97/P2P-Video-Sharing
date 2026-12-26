@@ -41,6 +41,31 @@ try {
     await phone.until(`phone.roomState && !phone.passwordRequest`, 'joining');
   });
   await step('phone plays the shared screen', () => assertPlaying(phone));
+  await step('picture and voice connect when both sides offer at the same moment', async () => {
+    // Who gives way depends on random connection IDs, so several phones join.
+    for (const [hostDelay, delay] of [[100, 200], [200, 400], [300, 600], [100, 200], [200, 400], [300, 600]]) {
+      await host.eval(`void (() => { const P = RTCPeerConnection.prototype; const real = Object.getPrototypeOf(P).setLocalDescription;
+        P.setLocalDescription = async function (d) { if (!d && this.signalingState === 'stable') await new Promise((r) => setTimeout(r, ${hostDelay})); return d ? real.call(this, d) : real.call(this); }; })()`);
+      const slow = await openPhone();
+      // On a real phone the app learns late that its own offer was applied; the host's arrives meanwhile.
+      await slow.eval(`void (() => { const P = RTCPeerConnection.prototype; const real = P.setLocalDescription;
+        const state = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(P), 'signalingState').get; const late = new WeakSet();
+        Object.defineProperty(P, 'signalingState', { get() { return late.has(this) ? 'stable' : state.call(this); } });
+        P.setLocalDescription = async function (d) { if (d?.type !== 'offer') return real.call(this, d);
+          late.add(this); try { await real.call(this, d); await new Promise((r) => setTimeout(r, ${delay})); } finally { late.delete(this); } };
+        // Browsers undo their own offer by themselves here; the phone's library refuses.
+        const remote = P.setRemoteDescription;
+        P.setRemoteDescription = async function (d) { if (d.type === 'offer' && state.call(this) === 'have-local-offer') throw new Error('Called in wrong state: have-local-offer'); return remote.call(this, d); }; })()`);
+      await slow.eval(`(phone.connectToServer('${base}'), phone.joinRoom('Cozy Dining Room', 'secret'))`);
+      await assertPlaying(slow).catch((err) => { throw new Error(`${err.message} (host ${hostDelay} ms, phone ${delay} ms)`); });
+      await slow.eval('phone.toggleMic()');
+      await slow.until('phone.micEnabled', 'mic on');
+      await host.until(`(async () => { for (const pc of window.__pcs) if (pc.connectionState === 'connected' && pc.getReceivers().some((r) => r.track.kind === 'audio' && r.getSynchronizationSources().some((x) => x.audioLevel > 0.001))) return true; return false; })()`, 'the voice');
+      await slow.eval('phone.leaveRoom()');
+      await slow.go('about:blank');
+    }
+    await host.eval(`void delete RTCPeerConnection.prototype.setLocalDescription`);
+  });
   await step('phone microphone starts off, then reaches the host', async () => {
     assert.equal(await phone.eval('phone.micEnabled'), false);
     assert.equal(await levelRises(host), false);

@@ -40,8 +40,8 @@ class MobilePeerManager {
   private myId: string = '';
   /** The computer's relay, when it passes the picture on. It only answers offers. */
   private relay: { id: string; live: boolean; sends: boolean } | null = null;
-  /** Peers with an offer of ours still being created. */
-  private makingOffer: Set<string> = new Set();
+  /** The last offer/answer step of each connection; the next one starts when it is done. */
+  private steps: Map<RTCPeerConnection, Promise<void>> = new Map();
   /** Peers we must offer to again once the connection is stable. */
   private needsOffer: Set<string> = new Set();
 
@@ -260,39 +260,48 @@ class MobilePeerManager {
     }
   }
 
+  /**
+   * Runs the offer/answer steps of one connection strictly one after another. The
+   * phone's WebRTC library reports its state late, so with overlapping steps an
+   * offer from the other side could slip in while ours was being applied, and the
+   * two sides never connected.
+   */
+  private inTurn(peerId: string, step: (pc: RTCPeerConnection) => Promise<void>): Promise<void> {
+    const pc = this.getOrCreatePeer(peerId);
+    const run = (this.steps.get(pc) ?? Promise.resolve()).then(async () => {
+      if (this.peers.get(peerId) !== pc) return; // closed meanwhile
+      try {
+        await step(pc);
+      } catch (err) {
+        if (this.peers.get(peerId) === pc) console.warn(`[PeerManager] Negotiation with ${peerId} failed:`, err);
+      }
+    });
+    this.steps.set(pc, run);
+    return run;
+  }
+
   /** Sends an offer, or remembers to once the current exchange has finished. */
   private async negotiate(peerId: string) {
-    const pc = this.peers.get(peerId);
-    if (!pc) return;
-    if (pc.signalingState !== 'stable' || this.makingOffer.has(peerId)) {
-      this.needsOffer.add(peerId);
-      return;
-    }
-    this.needsOffer.delete(peerId);
-    this.makingOffer.add(peerId);
-    try {
-      const offer = await pc.createOffer({});
-      // The other side may have made an offer while ours was being created.
+    if (!this.peers.has(peerId)) return;
+    await this.inTurn(peerId, async (pc) => {
       if (pc.signalingState !== 'stable') {
         this.needsOffer.add(peerId);
         return;
       }
+      this.needsOffer.delete(peerId);
+      const offer = await pc.createOffer({});
       const desc = new RTCSessionDescription({
         type: offer.type,
         sdp: this.applySdpBandwidth(offer.sdp || '', 8000000),
       });
       await pc.setLocalDescription(desc);
       signalingService.sendOffer(peerId, desc);
-    } catch (e) {
-      console.warn(`[PeerManager] Could not offer to ${peerId}:`, e);
-    } finally {
-      this.makingOffer.delete(peerId);
-      if (this.needsOffer.has(peerId) && pc.signalingState === 'stable') void this.negotiate(peerId);
-    }
+    });
   }
 
-  private async negotiateIfNeeded(peerId: string) {
-    if (this.needsOffer.has(peerId)) await this.negotiate(peerId);
+  /** Called inside a step, so it must not wait: the new offer is the next step. */
+  private negotiateIfNeeded(peerId: string) {
+    if (this.needsOffer.has(peerId)) void this.negotiate(peerId);
   }
 
   private async flushCandidates(peerId: string, pc: RTCPeerConnection) {
@@ -308,14 +317,15 @@ class MobilePeerManager {
   }
 
   private dropPeer(peerId: string) {
+    const pc = this.peers.get(peerId);
     try {
-      this.peers.get(peerId)?.close();
+      pc?.close();
     } catch (e) {}
+    if (pc) this.steps.delete(pc);
     this.peers.delete(peerId);
     this.remoteStreams.delete(peerId);
     this.videoStreams.delete(peerId);
     this.pendingCandidates.delete(peerId);
-    this.makingOffer.delete(peerId);
     this.needsOffer.delete(peerId);
   }
 
@@ -460,11 +470,10 @@ class MobilePeerManager {
    * Handle incoming Offer from host or peer
    */
   public async handleOffer(from: string, offer: any) {
-    const pc = this.getOrCreatePeer(from);
-    try {
+    await this.inTurn(from, async (pc) => {
       if (pc.signalingState === 'have-local-offer') {
         // Both sides offered at once. Same rule as the web app: the greater ID gives way.
-        if (this.myId <= from) return;
+        if ((signalingService.getSocketId() || this.myId) <= from) return;
         await pc.setLocalDescription(new RTCSessionDescription({ type: 'rollback', sdp: '' }));
         this.needsOffer.add(from);
       }
@@ -478,25 +487,21 @@ class MobilePeerManager {
       const sessionDesc = new RTCSessionDescription({ type: answer.type, sdp: mungedSdp });
       await pc.setLocalDescription(sessionDesc);
       signalingService.sendAnswer(from, sessionDesc);
-      await this.negotiateIfNeeded(from);
-    } catch (err) {
-      console.error(`[PeerManager] Failed to handle offer from ${from}:`, err);
-    }
+      this.negotiateIfNeeded(from);
+    });
   }
 
   /**
    * Handle incoming Answer
    */
   public async handleAnswer(from: string, answer: any) {
-    const pc = this.peers.get(from);
-    if (!pc || pc.signalingState !== 'have-local-offer') return;
-    try {
+    if (!this.peers.has(from)) return;
+    await this.inTurn(from, async (pc) => {
+      if (pc.signalingState !== 'have-local-offer') return;
       await pc.setRemoteDescription(new RTCSessionDescription(answer));
       await this.flushCandidates(from, pc);
-      await this.negotiateIfNeeded(from);
-    } catch (err) {
-      console.error(`[PeerManager] Failed to handle answer from ${from}:`, err);
-    }
+      this.negotiateIfNeeded(from);
+    });
   }
 
   /**
