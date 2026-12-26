@@ -76,7 +76,8 @@ try {
     await a.until(`!document.querySelector('video')`, 'the share to stop');
     await host.click('Share Screen');
     await Promise.all([assertPlaying(a), assertPlaying(b), assertPlaying(phone)]);
-    assert.equal(await host.eval(sending), 1);
+    // Viewers get the picture directly at first, so that nobody waits for the relay.
+    await host.until(`(await ${sending}) === 1`, 'the host to send a single copy again');
   });
   await step('OBS cannot start while the host shares, or with a wrong key', async () => {
     await host.click('Use OBS');
