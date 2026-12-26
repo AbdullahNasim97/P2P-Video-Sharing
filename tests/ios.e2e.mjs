@@ -38,6 +38,17 @@ async function saveAddress() {
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ nearcast_server_url: base.replace(/\/$/, ''), nearcast_username: 'My iPhone' }));
 }
 
+/** What both sides know about the connection, for the log when no picture arrives. */
+async function explain() {
+  console.log(await host.eval(`(async () => { const out = []; for (const pc of window.__pcs) { const s = [...(await pc.getStats()).values()];
+    out.push(pc.connectionState + ' ' + pc.iceConnectionState + ' ' + pc.signalingState);
+    for (const r of s) if (/candidate/.test(r.type)) out.push([r.type, r.id, r.candidateType, r.address, r.port, r.protocol, r.state, r.localCandidateId, r.remoteCandidateId, r.requestsSent, r.responsesReceived, r.requestsReceived].filter((v) => v !== undefined).join(' '));
+    out.push('--- sent to the iPhone', pc.localDescription?.sdp, '--- its answer', pc.remoteDescription?.sdp); } return out.join('\\n'); })()`));
+  const { stdout } = await promisify(execFile)('xcrun', ['simctl', 'spawn', 'booted', 'log', 'show', '--last', '4m', '--style', 'compact',
+    '--predicate', 'process == "Nearcast" AND (eventMessage CONTAINS "PeerManager" OR eventMessage CONTAINS[c] "webrtc" OR eventMessage CONTAINS[c] "local network" OR subsystem == "com.facebook.react.log")'], { maxBuffer: 1 << 26 });
+  console.log('--- app log\n' + stdout.split('\n').slice(-80).join('\n'));
+}
+
 let host;
 try {
   await step('the app opens without an address and looks for computers', async () => {
@@ -78,7 +89,8 @@ try {
     // Decoded frames, as the phone reports them back to the sender.
     const played = `(async () => { let n = 0; for (const pc of window.__pcs) (await pc.getStats()).forEach((r) => { if (r.type === 'outbound-rtp' && r.kind === 'video') n += r.packetsSent; }); return n; })()`;
     const before = await host.eval(played);
-    await host.until(`(await ${played}) > ${before} + 20`, 'video being sent to the iPhone');
+    await host.until(`(await ${played}) > ${before} + 20`, 'video being sent to the iPhone', 60_000)
+      .catch(async (err) => { await explain().catch((e) => console.log(e.message)); throw err; });
     await sleep(3000);
     await shot('ios-5-picture');
   });
