@@ -37,7 +37,7 @@ const chrome = spawn(CHROME, [
 
 const wsUrl = await new Promise((resolve, reject) => {
   let out = '';
-  const timer = setTimeout(() => reject(new Error('Chrome did not start')), 30_000);
+  const timer = setTimeout(() => reject(new Error('Chrome did not start')), 120_000);
   chrome.stderr.on('data', (d) => {
     out += d;
     const m = out.match(/DevTools listening on (ws:\S+)/);

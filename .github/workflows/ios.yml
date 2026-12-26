@@ -40,7 +40,7 @@ jobs:
           xcodebuild -version
       - run: npm ci --prefix mobile
       # Building takes 15 minutes, so a run that only changes the test reuses the app.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: app
         if: matrix.for == 'simulator'
         with:
@@ -59,6 +59,11 @@ jobs:
           xcodebuild -workspace Nearcast.xcworkspace -scheme Nearcast -configuration Release -sdk $SDK -destination "$DEST" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO $EXTRA > ../../xcodebuild.log 2>&1 \
             || { grep -nE "error:|fatal|FAILED" ../../xcodebuild.log | head -40; tail -30 ../../xcodebuild.log; exit 1; }
+      - uses: actions/cache/save@v4
+        if: matrix.for == 'simulator' && steps.app.outputs.cache-hit != 'true'
+        with:
+          path: mobile/ios/build/Build/Products/Release-iphonesimulator/Nearcast.app
+          key: ${{ steps.app.outputs.cache-primary-key }}
       - name: Pack the unsigned app
         if: matrix.for == 'iphone'
         run: |
@@ -79,6 +84,8 @@ jobs:
           DEVICE=$(xcrun simctl list devices available | grep -E "iPhone 1[67]( Pro)? \(" | tail -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot "$DEVICE" && xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install booted mobile/ios/build/Build/Products/Release-iphonesimulator/Nearcast.app
+          # A simulator that just started keeps the whole Mac busy for a while.
+          for i in $(seq 1 30); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 6 ] && break; sleep 10; done; uptime
           MAESTRO_DRIVER_STARTUP_TIMEOUT=600000 node tests/ios.e2e.mjs
       - uses: actions/upload-artifact@v4
         if: always()
