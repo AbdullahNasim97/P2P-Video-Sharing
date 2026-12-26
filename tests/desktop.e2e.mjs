@@ -160,7 +160,7 @@ try {
   if (app) {
     await step('"Leave and close" stops the app and its server', async () => {
       await mainProcess(`answer = 0; setTimeout(() => process.mainModule.require('electron').BrowserWindow.getAllWindows()[0].close(), 100); 0`);
-      assert.ok(await exited(app, 20_000), 'still running after 20 seconds');
+      assert.ok(await exited(app, 10_000), 'still running after 10 seconds');
       await assert.rejects(fetch('http://127.0.0.1:3002/api/network-info'));
     });
   }
