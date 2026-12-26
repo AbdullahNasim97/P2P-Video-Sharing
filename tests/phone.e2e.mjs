@@ -55,7 +55,10 @@ try {
           late.add(this); try { await real.call(this, d); await new Promise((r) => setTimeout(r, ${delay})); } finally { late.delete(this); } };
         // Browsers undo their own offer by themselves here; the phone's library refuses.
         const remote = P.setRemoteDescription;
-        P.setRemoteDescription = async function (d) { if (d.type === 'offer' && state.call(this) === 'have-local-offer') throw new Error('Called in wrong state: have-local-offer'); return remote.call(this, d); }; })()`);
+        P.setRemoteDescription = async function (d) { if (d.type === 'offer' && state.call(this) === 'have-local-offer') throw new Error('Called in wrong state: have-local-offer');
+          // Applying the host's answer takes a moment too, and the host may offer its picture right after it.
+          if (d.type === 'answer') await new Promise((r) => setTimeout(r, ${delay}));
+          return remote.call(this, d); }; })()`);
       await slow.eval(`(phone.connectToServer('${base}'), phone.joinRoom('Cozy Dining Room', 'secret'))`);
       await assertPlaying(slow).catch((err) => { throw new Error(`${err.message} (host ${hostDelay} ms, phone ${delay} ms)`); });
       await slow.eval('phone.toggleMic()');
