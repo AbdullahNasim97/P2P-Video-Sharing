@@ -99,6 +99,13 @@ If `electron:build` stops with "Cannot create symbolic link", turn on Windows
 Developer Mode (Settings > For developers) or run it once as administrator.
 electron-builder needs that to unpack its tools.
 
+### 📱 iPhone
+
+The iPhone app is the same React Native code as the Android app. Building it needs a Mac with Xcode, so GitHub does it on every push (`.github/workflows/ios.yml`): it tests the app in Apple's simulator and keeps an unsigned `Nearcast-unsigned.ipa`.
+
+- An iPhone only installs signed apps. TestFlight and the App Store need a paid Apple Developer account.
+- The iPhone app can watch, listen, talk, chat and scan the QR code. It cannot share its own screen yet: Apple requires a separate broadcast extension for that.
+
 ### ✅ Tests
 
 ```bash
