@@ -118,9 +118,11 @@ try {
   });
 
   await step('reloading the guest page returns to the room', async () => {
+    await guest.eval(`void (window.__old = true)`);
     await guest.reload();
-    await guest.until(inRoom, 'coming back', 30_000);
+    await guest.until(`!window.__old && ${inRoom}`, 'coming back', 30_000);
     await assertPlaying(guest);
+    await host.until(`[...document.querySelectorAll('.participant-item')].filter((p) => /Far Guest/.test(p.textContent)).length === 1`, 'one entry for the guest');
   });
 
   await step('reloading the host page keeps the code, and the guest returns by itself', async () => {

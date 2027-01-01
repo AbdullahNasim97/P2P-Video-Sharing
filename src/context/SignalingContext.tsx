@@ -4,7 +4,7 @@ import { SIGNALING_SERVER } from '../lib/webrtcConfig';
 import { RemoteSocket, isFinal, type RemoteStatus } from '../lib/remote';
 import { REMOTE_DEPS } from '../lib/remoteDeps';
 import type { ChatMessage } from '../types';
-import { readStoredName, readSessionToken, saveName, saveSessionToken } from '../lib/storage';
+import { readStoredName, readRemoteToken, readSessionToken, saveRemoteToken, saveName, saveSessionToken } from '../lib/storage';
 
 interface LobbyRoom {
   id: string;
@@ -106,6 +106,7 @@ export const SignalingProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const onSession = ({ token, publicId }: { token: string; publicId: string }) => {
       if (remoteCode) {
         remoteToken.current = token;
+        saveRemoteToken(remoteCode, token);
         s.emit('join-room', {}); // the invite leads to one room
       } else saveSessionToken(token);
       setSelfPublicId(publicId);
@@ -143,7 +144,7 @@ export const SignalingProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [remoteCode]);
 
   const joinRemote = useCallback((code: string) => {
-    remoteToken.current = '';
+    remoteToken.current = readRemoteToken(code);
     setRemoteStatus('finding');
     setRemoteCode(code);
   }, []);

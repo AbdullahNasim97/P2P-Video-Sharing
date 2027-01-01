@@ -89,6 +89,13 @@ export function readInternetInvite(): { roomId: string; code: string } | null {
 export const saveInternetInvite = (invite: { roomId: string; code: string } | null) =>
   rawWrite(session, 'nearcast_internet', invite && JSON.stringify(invite));
 
+/** Who we are in a room elsewhere, so a reload returns to the same seat. */
+export function readRemoteToken(code: string): string {
+  const [savedCode, token] = (rawRead(session, 'nearcast_remote') ?? '').split(' ');
+  return savedCode === code ? token ?? '' : '';
+}
+export const saveRemoteToken = (code: string, token: string) => rawWrite(session, 'nearcast_remote', `${code} ${token}`);
+
 /** The invite code in the URL hash (#join=ABCD-...), or null. */
 export const readHashCode = () => (window.location.hash.startsWith('#join=') ? parseCode(window.location.hash) : null);
 
