@@ -104,6 +104,9 @@ try {
     await lobby.go(base);
     await lobby.until(text('Private Room'), 'the lobby');
     assert.equal(await lobby.eval(text('Hacked')), false);
+    // Leaves properly; a seat that only lost its connection is kept for a minute.
+    await spy.eval(`void [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Leave').click()`);
+    await spy.until(`!!document.querySelector('#host-room-name')`, 'the lobby');
     await spy.go('about:blank');
     await other.go('about:blank');
   });

@@ -53,7 +53,8 @@ if (role === 'host') {
     const b = await tab.eval(path);
     console.log(JSON.stringify({ ...b, fps: (b.frames - a.frames) / 10, kbps: Math.round(((b.bytes - a.bytes) * 8) / 10_000) }));
     await tab.shot('internet-real');
-    await tab.click('Leave').catch(() => {});
+    await tab.eval(`void [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Leave').click()`);
+    await sleep(1000);
   });
 }
 await finish();
