@@ -239,6 +239,29 @@ function gathered(pc: any): Promise<void> {
 
 const newConnection = (deps: RemoteDeps) => new deps.RTCPeerConnection({ iceServers: testing()?.iceServers ?? STUN_SERVERS });
 
+/**
+ * Whether this network gives every destination a different public port. Two such
+ * networks cannot connect directly, so the host should know beforehand.
+ */
+export async function isStrictNetwork(deps: RemoteDeps): Promise<boolean> {
+  const pc = newConnection(deps);
+  try {
+    pc.createDataChannel('check');
+    await pc.setLocalDescription(await pc.createOffer());
+    await gathered(pc);
+    // Each of the STUN servers reports the port it saw; a friendly network shows all the same one.
+    const ports = new Map<string, Set<string>>();
+    for (const [, address, port] of (pc.localDescription?.sdp ?? '').matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ srflx/gim)) {
+      ports.set(address, (ports.get(address) ?? new Set()).add(port));
+    }
+    return [...ports.values()].some((seen) => seen.size > 1);
+  } catch {
+    return false;
+  } finally {
+    pc.close();
+  }
+}
+
 /** Sends and receives [event, payload] pairs, and notices when the other side is gone. */
 class Link {
   private parts = '';

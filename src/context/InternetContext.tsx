@@ -4,7 +4,7 @@ import { useSignaling } from './SignalingContext';
 import { useRoomData } from './RoomContext';
 import { SIGNALING_SERVER } from '../lib/webrtcConfig';
 import { REMOTE_DEPS } from '../lib/remoteDeps';
-import { RemoteHost, createCode, type LocalSocket } from '../lib/remote';
+import { RemoteHost, createCode, isStrictNetwork, type LocalSocket } from '../lib/remote';
 import { readInternetInvite, saveInternetInvite } from '../lib/storage';
 
 interface InternetContextType {
@@ -13,6 +13,8 @@ interface InternetContextType {
   /** At least one meeting point has been reached, so guests can find this room. */
   ready: boolean;
   guests: number;
+  /** This network may block direct connections with some guests. */
+  strict: boolean;
   open: () => void;
   close: () => void;
 }
@@ -34,6 +36,14 @@ export const InternetProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     saveInternetInvite(next);
     setInvite(next);
   }, []);
+
+  const [strict, setStrict] = useState(false);
+  useEffect(() => {
+    if (!code) return;
+    let active = true;
+    isStrictNetwork(REMOTE_DEPS).then((found) => { if (active) setStrict(found); });
+    return () => { active = false; };
+  }, [code]);
 
   useEffect(() => {
     if (!code || !hostedRoom) return;
@@ -57,7 +67,7 @@ export const InternetProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [hostedRoom, change]);
   const close = useCallback(() => change(null), [change]);
 
-  const value = useMemo(() => ({ code, ...state, open, close }), [code, state, open, close]);
+  const value = useMemo(() => ({ code, ...state, strict, open, close }), [code, state, strict, open, close]);
   return <InternetContext.Provider value={value}>{children}</InternetContext.Provider>;
 };
 

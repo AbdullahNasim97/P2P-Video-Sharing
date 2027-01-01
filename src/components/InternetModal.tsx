@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Globe, Copy, Check, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Globe, Copy, Check, RefreshCw } from 'lucide-react';
 import { useInternet } from '../context/InternetContext';
 import { copyText } from '../utils/clipboard';
 import { Dialog } from './Dialog';
@@ -7,7 +7,7 @@ import { QRCode } from './QRCode';
 
 /** Turns the internet invite on and off, and shows the code to send. */
 export function InternetModal({ onClose }: { onClose: () => void }) {
-  const { code, ready, guests, open, close } = useInternet();
+  const { code, ready, guests, strict, open, close } = useInternet();
   const [copied, setCopied] = useState(false);
 
   if (!code) {
@@ -57,6 +57,12 @@ export function InternetModal({ onClose }: { onClose: () => void }) {
             {copied ? <Check size={16} /> : <Copy size={16} />}
           </button>
         </div>
+        {strict && (
+          <div className="warning-card help-callout">
+            <AlertTriangle size={15} className="help-callout-icon" />
+            <span>Your internet provider limits direct connections, so some guests may not get through. Another network often helps.</span>
+          </div>
+        )}
         <p className="dialog-note" role="status">
           {!ready ? 'Going online…' : guests === 0 ? 'Ready. Keep Nearcast open.' : `${guests} ${guests === 1 ? 'guest' : 'guests'} connected over the internet.`}
         </p>
