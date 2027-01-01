@@ -1,0 +1,24 @@
+# Hosts a test room on GitHub's network, for a guest elsewhere to join.
+# The code comes from the INVITE_CODE secret, so it is not in the public log.
+name: Internet
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node tests/internet.real.mjs host
+        env:
+          INVITE_CODE: ${{ secrets.INVITE_CODE }}

@@ -1,6 +1,6 @@
 # 📽️ Nearcast (formerly Fluxcast, originally Bridgelet)
 
-A high-performance, ultra-low-latency screen-sharing and multi-party audio collaboration platform designed for local area networks (LAN) and air-gapped environments. Stream screens at 60 FPS, discover nearby rooms without cloud servers, and communicate over a local WebRTC audio mesh.
+A high-performance, ultra-low-latency screen-sharing and multi-party audio collaboration platform designed for local area networks (LAN) and air-gapped environments, with optional direct connections over the internet. Stream screens at 60 FPS, discover nearby rooms without cloud servers, and communicate over a local WebRTC audio mesh.
 
 ![Stack](https://img.shields.io/badge/Stack-React%2019%20%7C%20TS%20%7C%20WebRTC%20%7C%20Electron-blue?style=flat-square)
 ![Latency](https://img.shields.io/badge/Latency-Ultra--Low%20(<50ms%20LAN)-emerald?style=flat-square)
@@ -34,6 +34,7 @@ Complete technical and architectural documentation is maintained in the [`docume
 - **Resolutions & Framerates**: 480p, 720p (HD), 1080p (FHD) at 15, 30, and 60 FPS.
 - **Hardware Acceleration**: Automatic NVENC/hardware encoder detection.
 - **Zero Configuration**: LAN auto-discovery with QR code pairing for instant mobile connection.
+- **Across the internet (optional)**: The host creates an invite code; people elsewhere type or scan it. Picture, voice and chat go directly between the devices. Public Nostr relays only help the two find each other, and see nothing but encrypted messages and IP addresses. Some strict networks (mobile data, offices) block direct connections; there is no fallback server.
 
 ### 👥 Larger Rooms
 - With up to three viewers the picture goes directly to each of them. From the fourth on, the host sends one copy to the server, which passes it on without re-encoding.

@@ -34,6 +34,7 @@ jobs:
       - run: npm run test:e2e
       - run: npm run test:relay
       - run: npm run test:phone
+      - run: npm run test:internet
       - name: Build the desktop app
         run: npx electron-builder --linux AppImage --publish never
       - name: Test the desktop app

@@ -8,6 +8,7 @@ import { signalingService } from '../services/signalingService';
 import { peerManager } from '../services/peerManager';
 import { findComputers, type FoundComputer } from '../services/discovery';
 import { mobileStorage } from '../services/storage';
+import { REMOTE_PROBLEMS, isFinal, type RemoteStatus } from '../services/remote';
 import type {
   RoomState,
   ChatMessage,
@@ -46,6 +47,12 @@ interface NearcastContextType {
   connectToServer: (url: string, name?: string) => void;
   createRoom: (roomId?: string, password?: string) => void;
   joinRoom: (roomId: string, password?: string) => void;
+  /** Joins a room somewhere else with an invite code. */
+  joinByCode: (code: string) => void;
+  /** How far joining over the internet has come; null on the local network. */
+  remoteStatus: RemoteStatus | null;
+  /** Back to the local network. */
+  leaveRemote: () => void;
   leaveRoom: () => void;
   startScreenShare: () => Promise<boolean>;
   stopScreenShare: () => void;
@@ -75,6 +82,10 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
   const [lobbyReady, setLobbyReady] = useState(false);
   const [computers, setComputers] = useState<FoundComputer[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [remoteStatus, setRemoteStatus] = useState<RemoteStatus | null>(null);
+  /** True while connected (or connecting) with an invite code. */
+  const remoteRef = useRef(false);
+  const goLocal = useRef(() => {});
   const searchId = useRef(0);
   const [startMuted, setStartMutedState] = useState(() => mobileStorage.getItem('nearcast_start_muted') !== 'false');
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
@@ -132,9 +143,11 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Register signaling callbacks
+  const activeRoom = useRef('');
   useEffect(() => {
     /** Everything tied to the room we were in; the server connection stays up. */
     const resetRoom = (message: string) => {
+      activeRoom.current = '';
       mobileStorage.removeItem('nearcast_active_room');
       peerManager.cleanup();
       setRoomState(null);
@@ -144,7 +157,8 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
       setIsMutedByHost(false);
       setMicEnabledState(false);
       setChatMessages([]);
-      setStatus('connected');
+      if (remoteRef.current) goLocal.current();
+      else setStatus('connected');
       setErrorMessage(message);
     };
 
@@ -174,7 +188,8 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
         }
       },
       onDisconnect: () => {
-        setStatus('disconnected');
+        // An internet link that breaks is tried again by itself.
+        setStatus(remoteRef.current ? 'connecting' : 'disconnected');
         setLobbyState({ rooms: [], onlineUsers: [] });
         setLobbyReady(false);
         peerManager.cleanup();
@@ -200,7 +215,9 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
         setPendingRoom(null);
         setErrorMessage(null);
         setPasswordRequest(null);
-        mobileStorage.setItem('nearcast_active_room', data.roomId);
+        activeRoom.current = data.roomId;
+        // A room elsewhere is not on the computer we reconnect to at the next start.
+        if (!remoteRef.current) mobileStorage.setItem('nearcast_active_room', data.roomId);
 
         const socketId = signalingService.getSocketId() || '';
         const me = data.roomState.participants.find((p) => p.id === socketId);
@@ -212,7 +229,7 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
 
         await peerManager.setupLocalAudio();
         // The microphone question can stay open for a while; we may have left by now.
-        if (mobileStorage.getItem('nearcast_active_room') !== data.roomId
+        if (activeRoom.current !== data.roomId
           || signalingService.getSocketId() !== socketId) return;
         peerManager.syncParticipants(data.roomState.participants, socketId, data.roomState);
 
@@ -303,6 +320,8 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
     }
     // A saved room belongs to the server it was joined on.
     if (url !== mobileStorage.getItem('nearcast_server_url')) mobileStorage.removeItem('nearcast_active_room');
+    remoteRef.current = false;
+    setRemoteStatus(null);
     peerManager.cleanup();
     setRoomState(null);
     setRemoteVideoStream(null);
@@ -318,6 +337,43 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
     setServerUrl(url);
     signalingService.connect(url, chosenName);
   }, [userName, setUserName, setServerUrl]);
+
+  /** Ends the internet link and goes back to the computer on this network, if there is one. */
+  const leaveRemote = useCallback(() => {
+    remoteRef.current = false;
+    setRemoteStatus(null);
+    if (serverUrl) return connectToServer(serverUrl);
+    signalingService.disconnect();
+    setLobbyReady(false);
+    setStatus('disconnected');
+  }, [serverUrl, connectToServer]);
+  useEffect(() => { goLocal.current = leaveRemote; }, [leaveRemote]);
+
+  const joinByCode = useCallback((code: string) => {
+    peerManager.cleanup();
+    setRoomState(null);
+    setRemoteVideoStream(null);
+    setIsSharingScreen(false);
+    setChatMessages([]);
+    setPendingRoom(null);
+    setErrorMessage(null);
+    searchId.current += 1;
+    setIsSearching(false);
+    remoteRef.current = true;
+    setStatus('connecting');
+    setRemoteStatus('finding');
+    signalingService.connectRemote(code, userName, (next) => {
+      if (!isFinal(next)) {
+        setRemoteStatus(next);
+        return;
+      }
+      peerManager.cleanup();
+      setRoomState(null);
+      setRemoteVideoStream(null);
+      goLocal.current();
+      setErrorMessage(REMOTE_PROBLEMS[next] ?? 'Could not join.');
+    });
+  }, [userName]);
 
   // Reconnect to the last computer when the app opens.
   useEffect(() => {
@@ -340,6 +396,7 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const leaveRoom = useCallback(() => {
+    activeRoom.current = '';
     mobileStorage.removeItem('nearcast_active_room');
     signalingService.leaveRoom();
     peerManager.stopScreenCapture();
@@ -348,7 +405,8 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
     setRoomState(null);
     setRemoteVideoStream(null);
     setChatMessages([]);
-    setStatus('connected');
+    if (remoteRef.current) goLocal.current();
+    else setStatus('connected');
   }, []);
 
   const startScreenShare = useCallback(async () => {
@@ -417,6 +475,9 @@ export function NearcastProvider({ children }: { children: React.ReactNode }) {
         connectToServer,
         createRoom,
         joinRoom,
+        joinByCode,
+        remoteStatus,
+        leaveRemote,
         leaveRoom,
         startScreenShare,
         stopScreenShare,

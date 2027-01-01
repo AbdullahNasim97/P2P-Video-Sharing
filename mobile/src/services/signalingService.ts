@@ -4,6 +4,9 @@
 
 import { io, Socket } from 'socket.io-client';
 import { mobileStorage } from './storage';
+import { getRandomBytes } from 'expo-crypto';
+import { RTCPeerConnection } from 'react-native-webrtc';
+import { RemoteSocket, type RemoteStatus } from './remote';
 import type { RoomState, ChatMessage, LobbyState } from '../types';
 
 export type SignalingCallbacks = {
@@ -40,6 +43,8 @@ class SignalingService {
   /** The server ignores room requests until it has issued a session. */
   private sessionReady = false;
   private pendingRoomRequest: (() => void) | null = null;
+  /** In a room elsewhere, reached with an invite code instead of an address. */
+  private remote = false;
 
   constructor() {
     this.sessionToken = mobileStorage.getItem('nearcast_session') || '';
@@ -81,13 +86,30 @@ class SignalingService {
 
     console.log(`[Signaling] Connecting to ${formattedUrl} as "${userName}"...`);
 
+    this.remote = false;
+    this.sessionToken = mobileStorage.getItem('nearcast_session') || '';
     this.socket = io(formattedUrl, {
       transports: ['websocket', 'polling'],
       timeout: 10000,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000,
     });
+    this.listen();
+  }
 
+  /** Joins the one room an invite code leads to, over the internet. */
+  public connectRemote(code: string, userName: string, onStatus: (status: RemoteStatus) => void) {
+    this.disconnect();
+    this.userName = userName;
+    this.remote = true;
+    this.sessionToken = '';
+    // It behaves like a socket, so everything after this is the same.
+    this.socket = new RemoteSocket(code, { RTCPeerConnection, randomBytes: getRandomBytes }, onStatus) as unknown as Socket;
+    this.listen();
+  }
+
+  private listen() {
+    if (!this.socket) return;
     this.socket.on('connect', () => {
       console.log(`[Signaling] Connected with ID: ${this.socket?.id}`);
       this.socket?.emit('set-name', {
@@ -101,8 +123,12 @@ class SignalingService {
     this.socket.on('session', ({ token, publicId }: { token: string; publicId: string }) => {
       this.sessionToken = token;
       this.sessionReady = true;
-      mobileStorage.setItem('nearcast_session', token);
+      if (!this.remote) mobileStorage.setItem('nearcast_session', token);
       this.callbacks.onSession?.(publicId);
+      if (this.remote) {
+        this.socket?.emit('join-room', {});
+        return;
+      }
       const request = this.pendingRoomRequest;
       this.pendingRoomRequest = null;
       if (request) request();

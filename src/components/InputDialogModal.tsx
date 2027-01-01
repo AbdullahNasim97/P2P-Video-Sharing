@@ -12,6 +12,8 @@ interface InputDialogModalProps {
   confirmLabel?: string;
   onConfirm: (value: string) => void;
   onClose: () => void;
+  /** Closed without confirming; onClose when left out. */
+  onCancel?: () => void;
 }
 
 export function InputDialogModal({ isOpen, ...props }: InputDialogModalProps) {
@@ -29,6 +31,7 @@ function InputDialog({
   confirmLabel = 'Save',
   onConfirm,
   onClose,
+  onCancel = onClose,
 }: Omit<InputDialogModalProps, 'isOpen'>) {
   const [val, setVal] = useState(defaultValue);
   const formId = useId();
@@ -44,10 +47,10 @@ function InputDialog({
     <Dialog
       title={title}
       top
-      onClose={onClose}
+      onClose={onCancel}
       footer={(
         <>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
           <button type="submit" form={formId} className="btn btn-primary" disabled={!val.trim()}>{confirmLabel}</button>
         </>
       )}

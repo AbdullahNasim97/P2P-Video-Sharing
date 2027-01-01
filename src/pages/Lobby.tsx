@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useRoom } from '../context/RoomContext';
 import { useSignaling } from '../context/SignalingContext';
+import { parseCode } from '../lib/remote';
 import { NearbyComputers } from '../components/NearbyComputers';
 import { QRCodeModal } from '../components/QRCodeModal';
 
@@ -25,7 +26,7 @@ interface LobbyProps {
 
 export function Lobby({ rooms }: LobbyProps) {
   const { createRoom, joinRoom, pendingRoom } = useRoom();
-  const { isConnected, lobbyReady, wasConnected } = useSignaling();
+  const { isConnected, lobbyReady, wasConnected, remoteCode, remoteStatus, joinRemote, leaveRemote } = useSignaling();
   const [creating, setCreating] = useState(false);
   const busy = pendingRoom !== null;
   
@@ -47,7 +48,9 @@ export function Lobby({ rooms }: LobbyProps) {
     e.preventDefault();
     if (!joinRoomId.trim()) return;
     setCreating(false);
-    joinRoom(joinRoomId.trim(), joinRoomPass.trim());
+    const code = parseCode(joinRoomId);
+    if (code) joinRemote(code);
+    else joinRoom(joinRoomId.trim(), joinRoomPass.trim());
   };
 
   return (
@@ -65,7 +68,7 @@ export function Lobby({ rooms }: LobbyProps) {
                   </div>
                   <div>
                     <h3 className="panel-title">Share Your Screen</h3>
-                    <p className="panel-desc">Let people on the same network watch</p>
+                    <p className="panel-desc">Let people nearby or far away watch</p>
                   </div>
                 </div>
               </div>
@@ -132,8 +135,8 @@ export function Lobby({ rooms }: LobbyProps) {
                     <ArrowRight size={16} />
                   </div>
                   <div>
-                    <h3 className="panel-title">Join by Name</h3>
-                    <p className="panel-desc">Type the room name the host gave you</p>
+                    <h3 className="panel-title">Join a Room</h3>
+                    <p className="panel-desc">Type the room name, or an invite code from anywhere</p>
                   </div>
                 </div>
               </div>
@@ -142,8 +145,9 @@ export function Lobby({ rooms }: LobbyProps) {
                 <input
                   type="text"
                   className="clean-input"
-                  placeholder="Room name"
-                  aria-label="Room name"
+                  placeholder="Room name or invite code"
+                  aria-label="Room name or invite code"
+                  disabled={!!remoteCode}
                   value={joinRoomId}
                   onChange={(e) => setJoinRoomId(e.target.value)}
                 />
@@ -155,11 +159,18 @@ export function Lobby({ rooms }: LobbyProps) {
                   value={joinRoomPass}
                   onChange={(e) => setJoinRoomPass(e.target.value)}
                 />
-                <button type="submit" className="btn btn-secondary" disabled={!joinRoomId.trim() || busy || !isConnected}>
+                <button type="submit" className="btn btn-secondary" disabled={!joinRoomId.trim() || busy || !!remoteCode || (!isConnected && !parseCode(joinRoomId))}>
                   {busy && !creating && pendingRoom === joinRoomId.trim() && <span className="spinner small" aria-hidden="true" />}
                   <span>Join</span>
                 </button>
               </form>
+              {remoteCode && (
+                <div className="remote-progress" role="status">
+                  <span className="spinner small" aria-hidden="true" />
+                  <span>{remoteStatus === 'finding' ? 'Finding the host…' : remoteStatus === 'connecting' ? 'Host found. Connecting directly…' : 'Joining the room…'}</span>
+                  <button type="button" className="btn" onClick={leaveRemote}>Cancel</button>
+                </div>
+              )}
             </div>
           </div>
 

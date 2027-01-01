@@ -1,18 +1,9 @@
-import { useState, useEffect, type ComponentType } from 'react';
-import * as QRModule from 'react-qr-code';
+import { useState, useEffect } from 'react';
 import { Wifi, Copy, Check, AlertTriangle } from 'lucide-react';
 import { SIGNALING_SERVER } from '../lib/webrtcConfig';
 import { copyText } from '../utils/clipboard';
 import { Dialog } from './Dialog';
-
-type QRComponent = ComponentType<{ value: string; size?: number }>;
-
-// The package is CommonJS; depending on the bundler the component is the
-// default export or one level deeper.
-const QRCode = ((): QRComponent => {
-  const first = QRModule.default as unknown as QRComponent & { default?: QRComponent };
-  return first.default ?? first;
-})();
+import { QRCode } from './QRCode';
 
 const pageHost = () => {
   const { hostname } = window.location;

@@ -1,9 +1,11 @@
 import { useRef, useState, useEffect } from 'react';
-import { Monitor, MonitorOff, Mic, MicOff, LogOut, Settings, Video } from 'lucide-react';
+import { Globe, Monitor, MonitorOff, Mic, MicOff, LogOut, Settings, Video } from 'lucide-react';
 import { useRoom } from '../context/RoomContext';
 import type { ContentMode } from '../lib/webrtcConfig';
 import { RoomSettingsModal } from '../components/RoomSettingsModal';
 import { ObsModal } from '../components/ObsModal';
+import { InternetModal } from '../components/InternetModal';
+import { useInternet } from '../context/InternetContext';
 import { RoomLayout } from '../components/RoomLayout';
 
 interface HostRoomProps {
@@ -34,6 +36,8 @@ export function HostRoom({ userName, onRequestLeave }: HostRoomProps) {
   const [showStats, setShowStats] = useState(false);
   const [scaleMode, setScaleMode] = useState<'fit' | 'fill' | 'stretch'>('fit');
   const [isObsOpen, setIsObsOpen] = useState(false);
+  const [isInternetOpen, setIsInternetOpen] = useState(false);
+  const { code: inviteCode, guests } = useInternet();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const activeStream = localStream ?? (roomState?.isBroadcasting ? remoteStream : null);
@@ -148,6 +152,10 @@ export function HostRoom({ userName, onRequestLeave }: HostRoomProps) {
           <Video size={14} />
           <span>Use OBS</span>
         </button>
+        <button className={`btn toolbar-ghost ${inviteCode ? 'is-online' : ''}`} onClick={() => setIsInternetOpen(true)} title="Let people in other places join" aria-label="Invite over the internet">
+          <Globe size={14} />
+          <span>{inviteCode ? `Internet On${guests ? ` (${guests})` : ''}` : 'Invite Over Internet'}</span>
+        </button>
       </div>
 
       <button className="btn btn-danger end-session-btn" onClick={onEndSession}>
@@ -155,6 +163,7 @@ export function HostRoom({ userName, onRequestLeave }: HostRoomProps) {
         <span>End Session</span>
       </button>
 
+      {isInternetOpen && <InternetModal onClose={() => setIsInternetOpen(false)} />}
       {isObsOpen && <ObsModal onClose={() => setIsObsOpen(false)} />}
       <RoomSettingsModal
         isOpen={isSettingsOpen}

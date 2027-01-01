@@ -82,12 +82,15 @@ const SPY = `(() => { const R = RTCPeerConnection; window.__pcs = [];
   window.RTCPeerConnection = class extends R { constructor(...a) { super(...a); window.__pcs.push(this); } };
   window.livePc = () => window.__pcs.find((p) => p.connectionState !== 'closed'); })();`;
 
+/** Runs in every page before its own code. */
+export const setup = { script: '' };
+
 export async function openTab(url) {
   // Its own window, so no tab is treated as hidden.
   const { targetId } = await send('Target.createTarget', { url: 'about:blank', newWindow: true });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const s = (method, params) => send(method, params, sessionId);
-  await Promise.all([s('Page.enable'), s('Runtime.enable'), s('Network.enable'), s('Page.addScriptToEvaluateOnNewDocument', { source: SPY })]);
+  await Promise.all([s('Page.enable'), s('Runtime.enable'), s('Network.enable'), s('Page.addScriptToEvaluateOnNewDocument', { source: SPY + setup.script })]);
   const tab = {
     size: (width, height) => s('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 }),
     go: (to) => s('Page.navigate', { url: to }),
@@ -150,7 +153,10 @@ async function phoneCode() {
   const bundle = await build({
     configFile: false, logLevel: 'error',
     resolve: {
-      alias: { 'react-native-webrtc': path.resolve('tests/phone/webrtc-shim.js') },
+      alias: {
+        'react-native-webrtc': path.resolve('tests/phone/webrtc-shim.js'),
+        'expo-crypto': path.resolve('tests/phone/crypto-shim.js'),
+      },
       dedupe: ['react', 'react-dom', 'socket.io-client'],
     },
     define: { 'process.env.NODE_ENV': '"production"' },

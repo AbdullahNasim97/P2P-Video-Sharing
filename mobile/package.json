@@ -1,6 +1,6 @@
 {
   "name": "nearcast-mobile",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "main": "index.js",
   "scripts": {
     "start": "expo start",
@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^10.0.0",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
     "@react-native-async-storage/async-storage": "^1.23.1",
     "expo": "~52.0.0",
     "expo-asset": "~11.0.5",

@@ -4,6 +4,7 @@ import './index.css'
 import App from './App.tsx'
 import { SignalingProvider } from './context/SignalingContext'
 import { RoomProvider } from './context/RoomContext'
+import { InternetProvider } from './context/InternetContext'
 import { NotificationProvider } from './context/NotificationContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
@@ -15,7 +16,9 @@ createRoot(document.getElementById('root')!).render(
         <NotificationProvider>
           <SignalingProvider>
             <RoomProvider>
-              <App />
+              <InternetProvider>
+                <App />
+              </InternetProvider>
             </RoomProvider>
           </SignalingProvider>
         </NotificationProvider>

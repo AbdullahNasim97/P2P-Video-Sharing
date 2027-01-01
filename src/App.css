@@ -2619,3 +2619,14 @@
 
 .dialog-body > .form-group + .form-group { margin-top: 12px; }
 .dialog-body > .form-group + .dialog-text { margin-top: 16px; }
+
+/* ── Internet invite ── */
+/* An invite code needs the whole width. */
+.direct-join-clean-form { flex-wrap: wrap; }
+.direct-join-clean-form .clean-input:first-child { flex: 1 1 100%; }
+.direct-join-clean-form .pass-input { flex: 1 1 0; max-width: none; }
+.dialog-list { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; font-size: 0.82rem; line-height: 1.45; color: var(--text-secondary); }
+.invite-code { font-family: var(--font-mono, monospace); letter-spacing: 0.04em; text-align: center; font-size: 0.86rem; }
+.toolbar-ghost.is-online { color: var(--live-text); border-color: currentColor; }
+.remote-progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.84rem; color: var(--text-secondary); }
+.remote-progress .btn { margin-left: auto; }

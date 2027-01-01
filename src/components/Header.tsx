@@ -1,4 +1,5 @@
 import { ArrowLeft, Monitor, Users, MessageSquare, Zap, HelpCircle, Edit2, Palette } from 'lucide-react';
+import { useSignaling } from '../context/SignalingContext';
 import type { Role } from '../types';
 
 interface HeaderProps {
@@ -29,6 +30,7 @@ export function Header({
   isPeersOpen,
   userName
 }: HeaderProps) {
+  const { remoteCode } = useSignaling();
   const isActive = role !== 'selection';
   const isLobby = role === 'lobby';
 
@@ -50,7 +52,7 @@ export function Header({
             Nearcast
           </span>
           <span className="badge" style={{ fontSize: '0.68rem', padding: '1px 6px', color: 'var(--text-secondary)', background: 'var(--bg-elevated)', border: '1px solid var(--border-default)' }}>
-            LAN
+            {remoteCode ? 'INTERNET' : 'LAN'}
           </span>
         </div>
       </div>

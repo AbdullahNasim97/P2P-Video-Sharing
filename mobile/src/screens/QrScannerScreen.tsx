@@ -16,6 +16,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { X, Flashlight, Camera as CameraIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaContainer } from '../components/SafeAreaContainer';
+import { parseCode } from '../services/remote';
 import { theme } from '../styles/theme';
 
 interface QrScannerScreenProps {
@@ -39,7 +40,11 @@ export const QrScannerScreen: React.FC<QrScannerScreenProps> = ({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {}
 
-    console.log('[QRScanner] Scanned code:', data);
+    const code = parseCode(data);
+    if (code) {
+      onScanSuccess({ roomId: code });
+      return;
+    }
 
     let serverUrl: string | undefined;
     let roomId: string | undefined;

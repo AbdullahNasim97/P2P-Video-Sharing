@@ -24,6 +24,8 @@ const LIMITS = {
 };
 /** From this many viewers on, the server passes the picture on instead of the host sending every copy. */
 const RELAY_FROM_VIEWERS = 4;
+/** The same, when some of them watch over the internet. */
+const REMOTE_RELAY_FROM = 9;
 /** A share that has not reached the server by then goes directly to the viewers again. */
 const RELAY_START_MS = 12_000;
 const OBS_IDLE_MS = 8_000;
@@ -127,6 +129,9 @@ export function createSignaling(io, options = {}) {
     if (!room.isBroadcasting || room.stream || room.relayFailed) return;
     const viewers = room.participants.filter((p) => p.token !== room.hostToken && sessions.get(p.token)?.status === 'online');
     if (viewers.length < relayFrom) return;
+    // Everyone gets the same picture from the relay. Someone far away needs one that
+    // fits their own connection, which only a direct copy can do.
+    if (viewers.length < REMOTE_RELAY_FROM && viewers.some((p) => sessions.get(p.token)?.isRemote)) return;
     openStream(room, 'screen').then((stream) => {
       stream.timer = setTimeout(() => stream.relay.close(), RELAY_START_MS);
       stream.timer.unref?.();
@@ -190,6 +195,7 @@ export function createSignaling(io, options = {}) {
           isHost: p.token === room.hostToken,
           micEnabled: p.micEnabled,
           isMutedByHost: p.isMutedByHost,
+          isRemote: !!s?.isRemote,
           status: s?.status ?? 'offline',
         };
       }),
@@ -274,6 +280,8 @@ export function createSignaling(io, options = {}) {
     const short = socket.id.slice(0, 6);
     const address = socket.handshake.address;
     const chatAllowed = rateLimiter(8, 2);
+    // The host's app connects here on behalf of someone who joins over the internet.
+    const isRemote = isLoopback(address) && socket.handshake.auth?.remote === true;
     let session = null;
 
     // Safe event registration: validation errors and bugs are contained.
@@ -336,6 +344,7 @@ export function createSignaling(io, options = {}) {
         session.status = 'online';
         session.name = name;
         session.address = address;
+        session.isRemote = isRemote;
       } else {
         session = {
           token: crypto.randomBytes(24).toString('base64url'),
@@ -346,6 +355,7 @@ export function createSignaling(io, options = {}) {
           status: 'online',
           roomId: null,
           address,
+          isRemote,
           graceTimer: null,
         };
         sessions.set(session.token, session);
@@ -440,7 +450,7 @@ export function createSignaling(io, options = {}) {
       if (event !== 'offer' || typeof sdp !== 'string' || sdp.length > MAX_SDP) return;
       const answer = isSource
         ? stream.relay.offerFromSource(session.token, sdp)
-        : stream.relay.offerFromViewer(session.token, sdp);
+        : stream.relay.offerFromViewer(session.token, sdp, session.isRemote);
       answer
         .then((text) => socket.emit('answer', { from: stream.id, answer: { type: 'answer', sdp: text } }))
         .catch((err) => log(`[Relay] ${short}: ${err?.message ?? err}`));

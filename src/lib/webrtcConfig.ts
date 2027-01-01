@@ -2,6 +2,8 @@
  * webrtcConfig.ts — WebRTC connection settings, codec order and bitrate targets.
  */
 
+import { STUN_SERVERS } from './remote.ts';
+
 export const SIGNALING_SERVER =
   typeof window !== 'undefined' && window.location.protocol === 'file:'
     ? 'https://127.0.0.1:3001'
@@ -10,18 +12,14 @@ export const SIGNALING_SERVER =
       : 'https://127.0.0.1:3001';
 
 /**
- * STUN servers. On a plain LAN, peers connect with host candidates in a few
- * milliseconds and these are never needed; they help only when devices sit on
- * different subnets. Offline networks simply get no answer from them, which
- * does not delay host candidates (ICE gathers both in parallel).
+ * About the STUN servers: on a plain LAN, peers connect with host candidates in a few
+ * milliseconds and these are never needed; they matter for guests who join over
+ * the internet and for devices on different subnets. Offline networks simply get
+ * no answer from them, which does not delay host candidates (ICE gathers both in parallel).
  */
-const STUN_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-];
-
 export function getRtcConfiguration(): RTCConfiguration {
   return {
-    iceServers: STUN_SERVERS,
+    iceServers: STUN_SERVERS as RTCIceServer[],
     bundlePolicy: 'max-bundle',
     rtcpMuxPolicy: 'require',
   };

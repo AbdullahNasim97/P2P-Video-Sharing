@@ -9,12 +9,13 @@ import { NearcastProvider, useNearcast } from './src/context/NearcastContext';
 import { LobbyScreen } from './src/screens/LobbyScreen';
 import { ViewerScreen } from './src/screens/ViewerScreen';
 import { QrScannerScreen } from './src/screens/QrScannerScreen';
+import { parseCode } from './src/services/remote';
 import { SplashScreen } from './src/components/SplashScreen';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { theme as defaultTheme } from './src/styles/theme';
 
 function MainNavigator() {
-  const { roomState, connectToServer, joinRoom } = useNearcast();
+  const { roomState, connectToServer, joinRoom, joinByCode } = useNearcast();
   const { theme, themeId } = useTheme();
   const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
   const [isSplashVisible, setIsSplashVisible] = useState(true);
@@ -27,6 +28,12 @@ function MainNavigator() {
     roomId?: string;
   }) => {
     setIsQrScannerOpen(false);
+
+    const code = roomId && parseCode(roomId);
+    if (code) {
+      joinByCode(code);
+      return;
+    }
 
     if (serverUrl) {
       connectToServer(serverUrl);

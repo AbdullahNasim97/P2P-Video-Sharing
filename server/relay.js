@@ -42,11 +42,13 @@ const h264 = (profile) => useH264({
 const VIDEO_CODECS = [h264('42e01f'), h264('42001f'), h264('4d001f'), h264('64001f'), useVP8({ rtcpFeedback: feedback })];
 const AUDIO_CODECS = [useOPUS({ parameters: 'minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1' })];
 
-function connection(video, localAddresses) {
+function connection(video, localAddresses, overInternet = false) {
   return new RTCPeerConnection({
     codecs: { video, audio: AUDIO_CODECS },
     headerExtensions: { video: [useSdesMid()], audio: [useSdesMid()] },
-    iceServers: [], // local network only; never contacts anyone outside
+    // On the local network it never contacts anyone outside. A viewer who joined over
+    // the internet needs this computer's public address.
+    iceServers: overInternet ? [{ urls: 'stun:stun.l.google.com:19302' }] : [],
     iceUseIpv6: false,
     iceAdditionalHostAddresses: localAddresses,
     // About a second of a high quality stream, for viewers on weak Wi-Fi.
@@ -193,9 +195,9 @@ export class RelayStream {
 
   // ── Viewers ───────────────────────────────────────────────────────────────
   /** Takes a viewer's offer and returns the answer, once the source is sending. */
-  offerFromViewer(key, sdp) { return this.#inOrder(key, () => this.#viewerOffer(key, sdp)); }
+  offerFromViewer(key, sdp, overInternet = false) { return this.#inOrder(key, () => this.#viewerOffer(key, sdp, overInternet)); }
 
-  async #viewerOffer(key, sdp) {
+  async #viewerOffer(key, sdp, overInternet) {
     let timer;
     const live = await Promise.race([this.live, new Promise((r) => { timer = setTimeout(r, SOURCE_WAIT_MS, false); })]);
     clearTimeout(timer);
@@ -210,7 +212,7 @@ export class RelayStream {
     }
     if (!viewer) {
       if (this.viewers.size >= MAX_VIEWERS) throw new Error('This room is full');
-      viewer = this.#createViewer(key, fingerprint);
+      viewer = this.#createViewer(key, fingerprint, overInternet);
     }
     const { pc } = viewer;
     await pc.setRemoteDescription({ type: 'offer', sdp });
@@ -220,9 +222,9 @@ export class RelayStream {
     return pc.localDescription.sdp;
   }
 
-  #createViewer(key, fingerprint) {
+  #createViewer(key, fingerprint, overInternet) {
     const { video, audio } = this.source;
-    const pc = connection([video.track.codec], this.localAddresses);
+    const pc = connection([video.track.codec], this.localAddresses, overInternet);
     const viewer = { pc, fingerprint, loss: 0 };
     this.viewers.set(key, viewer);
     for (const item of [video, audio]) {

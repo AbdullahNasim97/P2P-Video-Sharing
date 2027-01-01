@@ -1,4 +1,4 @@
-import { Cpu, Lightbulb, Laptop, QrCode, Signal, Smartphone, TriangleAlert, Wifi, X } from 'lucide-react';
+import { Cpu, Globe, Lightbulb, Laptop, QrCode, Signal, Smartphone, TriangleAlert, Wifi, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
@@ -37,12 +37,21 @@ export function HelpModal({ onClose }: HelpModalProps) {
 
         <div className="help-body">
           <Section icon={<Wifi size={16} />} title="Getting connected">
-            <p>All devices must be on the <strong>same Wi-Fi network</strong>, or connected to the same <strong>mobile hotspot</strong>.</p>
+            <p>In the same place, all devices must be on the <strong>same Wi-Fi network</strong>, or connected to the same <strong>mobile hotspot</strong>.</p>
             <ol className="help-list">
               <li>Open Nearcast on the computer that will share its screen.</li>
               <li>In the lobby, press <strong>Show QR</strong>.</li>
               <li>Scan the code with the other device's camera to open Nearcast there.</li>
             </ol>
+          </Section>
+
+          <Section icon={<Globe size={16} />} title="People in other places">
+            <ol className="help-list">
+              <li>In your room, press <strong>Invite Over Internet</strong> and create a code.</li>
+              <li>Send the code to them, for example in a message.</li>
+              <li>In their Nearcast app they type it under <strong>Join a Room</strong>.</li>
+            </ol>
+            <p>The connection goes directly between you, so your upload speed decides the quality. If it cannot connect, one of the two networks blocks direct connections: try home Wi-Fi instead of mobile data.</p>
           </Section>
 
           <Section icon={<Signal size={16} />} title="No router? Use a hotspot">

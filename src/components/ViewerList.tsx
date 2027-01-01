@@ -102,6 +102,7 @@ export function ViewerList({
                       {isSelf ? 'Host · You' : 'Host'}
                     </span>
                   )}
+                  {p.isRemote && <span className="role-chip" title="Joined over the internet">Internet</span>}
                   {isSelf && !p.isHost && <span className="role-chip">You</span>}
                 </div>
                 <span className={`participant-status ${p.isMutedByHost ? 'is-danger' : isTransmitting ? 'is-live' : ''}`}>

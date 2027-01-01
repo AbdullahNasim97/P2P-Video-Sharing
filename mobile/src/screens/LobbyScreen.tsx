@@ -38,6 +38,7 @@ import { SafeAreaContainer } from '../components/SafeAreaContainer';
 import { CAN_SHARE_SCREEN } from '../utils/platform';
 import { Skeleton } from '../components/Skeleton';
 import { SettingsModal } from '../components/SettingsModal';
+import { parseCode } from '../services/remote';
 import { theme } from '../styles/theme';
 import type { PublicRoomSummary } from '../types';
 
@@ -59,6 +60,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ onOpenQrScanner }) => 
     connectToServer,
     createRoom,
     joinRoom,
+    joinByCode,
+    remoteStatus,
+    leaveRemote,
     passwordRequest,
     pendingRoom,
     lobbyReady,
@@ -97,6 +101,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ onOpenQrScanner }) => 
     const code = inputRoomCode.trim();
     if (!code) {
       Alert.alert('Room name needed', 'Type the room name shown on the host screen.');
+      return;
+    }
+    const invite = parseCode(code);
+    if (invite) {
+      joinByCode(invite);
       return;
     }
     if (!ensureConnected()) return;
@@ -259,7 +268,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ onOpenQrScanner }) => 
                 <View style={styles.codeRow}>
                   <TextInput
                     style={styles.codeInput}
-                    placeholder="Room name"
+                    placeholder="Room name or invite code"
                     placeholderTextColor={theme.colors.textMuted}
                     value={inputRoomCode}
                     onChangeText={setInputRoomCode}
@@ -270,10 +279,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ onOpenQrScanner }) => 
                   <TouchableOpacity
                     style={[
                       styles.codeJoinBtn,
-                      (!inputRoomCode.trim() || !!pendingRoom) && styles.btnDisabled,
+                      (!inputRoomCode.trim() || !!pendingRoom || !!remoteStatus) && styles.btnDisabled,
                     ]}
                     onPress={handleJoinByCode}
-                    disabled={!inputRoomCode.trim() || !!pendingRoom}
+                    disabled={!inputRoomCode.trim() || !!pendingRoom || !!remoteStatus}
                     accessibilityLabel="Join room"
                   >
                     {pendingRoom && pendingRoom === inputRoomCode.trim() ? (
@@ -283,6 +292,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ onOpenQrScanner }) => 
                     )}
                   </TouchableOpacity>
                 </View>
+                {remoteStatus && (
+                  <View style={styles.remoteRow}>
+                    <ActivityIndicator size="small" color={theme.colors.primary} />
+                    <Text style={styles.remoteText}>
+                      {remoteStatus === 'finding' ? 'Finding the host…'
+                        : remoteStatus === 'connecting' ? 'Host found. Connecting directly…' : 'Joining the room…'}
+                    </Text>
+                    <TouchableOpacity onPress={leaveRemote} accessibilityLabel="Cancel joining">
+                      <Text style={styles.remoteCancel}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             </View>
 
@@ -788,6 +809,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.06)',
   },
+  remoteRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  remoteText: { flex: 1, color: theme.colors.textSecondary, fontSize: 13 },
+  remoteCancel: { color: theme.colors.primary, fontSize: 13, fontWeight: '700' },
   codeRow: {
     flexDirection: 'row',
     alignItems: 'center',

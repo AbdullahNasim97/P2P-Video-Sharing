@@ -15,7 +15,7 @@ import { useEscapeKey } from './hooks/useEscapeKey';
 
 import { ArrowRight, Shuffle, Wifi, ShieldCheck, Zap } from 'lucide-react';
 import type { Role } from './types';
-import { readStoredName, readHashRoom, saveName } from './lib/storage';
+import { readStoredName, readHashCode, readHashRoom, saveName } from './lib/storage';
 import './App.css';
 
 /** The server cuts display names to this length. */
@@ -27,7 +27,7 @@ export default function App() {
   const [viewerName, setViewerName] = useState(storedName || generateDeviceName());
 
   // A room link (#room) or a saved name skips the first-run screen.
-  const [screen, setScreen] = useState<'selection' | 'lobby'>(() => (readHashRoom() || storedName ? 'lobby' : 'selection'));
+  const [screen, setScreen] = useState<'selection' | 'lobby'>(() => (readHashRoom() || readHashCode() || storedName ? 'lobby' : 'selection'));
 
   // ── UI Modal State ───────────────────────────────────────────────────────
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -48,7 +48,10 @@ export default function App() {
     setInvitation, 
     setName, 
     lobbyChatMessages,
-    sendLobbyMessage
+    sendLobbyMessage,
+    remoteCode,
+    joinRemote,
+    leaveRemote,
   } = useSignaling();
   
   const { 
@@ -74,7 +77,7 @@ export default function App() {
 
   // Opening a room link: show the room's outline instead of flashing the lobby.
   const linkedRoom = roomId ? '' : readHashRoom();
-  const isOpeningLink = !!linkedRoom && (!sessionReady || pendingRoom === linkedRoom);
+  const isOpeningLink = !!linkedRoom && !remoteCode && (!sessionReady || pendingRoom === linkedRoom);
 
   // Entering or leaving a room closes the lobby panels.
   const [lastRoomId, setLastRoomId] = useState(roomId);
@@ -87,8 +90,13 @@ export default function App() {
 
   useEffect(() => {
     const tryJoin = () => {
+      const code = readHashCode();
+      if (code && !roomId && code !== remoteCode && attemptedRoom.current !== code) {
+        attemptedRoom.current = code;
+        return joinRemote(code);
+      }
       const target = readHashRoom();
-      if (!target || !sessionReady || roomId === target || attemptedRoom.current === target) return;
+      if (!target || remoteCode || !sessionReady || roomId === target || attemptedRoom.current === target) return;
       attemptedRoom.current = target;
       joinRoom(target);
     };
@@ -99,18 +107,20 @@ export default function App() {
     tryJoin();
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [joinRoom, sessionReady, roomId]);
+  }, [joinRoom, joinRemote, remoteCode, sessionReady, roomId]);
 
   // Keep the address bar in step with the room.
   useEffect(() => {
     if (!roomId) return;
-    attemptedRoom.current = roomId;
-    if (readHashRoom() !== roomId) window.location.hash = encodeURIComponent(roomId);
+    // A reload has to find its way back: by room name here, by invite code elsewhere.
+    const hash = remoteCode ? `join=${remoteCode}` : encodeURIComponent(roomId);
+    attemptedRoom.current = remoteCode ?? roomId;
+    if (window.location.hash.slice(1) !== hash && (remoteCode || readHashRoom() !== roomId)) window.location.hash = hash;
     return () => {
       history.replaceState(null, '', window.location.pathname + window.location.search);
       attemptedRoom.current = '';
     };
-  }, [roomId]);
+  }, [roomId, remoteCode]);
 
   const handleBack = useCallback(() => {
     if (role === 'room') {
@@ -182,7 +192,7 @@ export default function App() {
                   <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="welcome-logo" />
                 </div>
                 <h2 className="welcome-title">Welcome to Nearcast</h2>
-                <p className="welcome-sub">Choose the name other devices on your network will see.</p>
+                <p className="welcome-sub">Choose the name other people will see.</p>
               </div>
 
               <div className="form-group welcome-field">
@@ -217,7 +227,7 @@ export default function App() {
             </form>
 
             <ul className="welcome-facts">
-              <li><Wifi size={14} aria-hidden="true" /><span>Works on your local network</span></li>
+              <li><Wifi size={14} aria-hidden="true" /><span>Works on your network or over the internet</span></li>
               <li><ShieldCheck size={14} aria-hidden="true" /><span>No account needed</span></li>
               <li><Zap size={14} aria-hidden="true" /><span>Video goes straight between devices</span></li>
             </ul>
@@ -291,6 +301,10 @@ export default function App() {
           confirmLabel="Join Room"
           onConfirm={(pass) => joinRoom(passwordPrompt.roomId, pass)}
           onClose={clearPasswordPrompt}
+          onCancel={() => {
+            clearPasswordPrompt();
+            if (remoteCode) leaveRemote();
+          }}
         />
       )}
 

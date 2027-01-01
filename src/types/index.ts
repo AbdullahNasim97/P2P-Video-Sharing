@@ -19,6 +19,8 @@ export interface RoomParticipant {
   isHost: boolean;
   micEnabled: boolean;
   isMutedByHost: boolean;
+  /** Joined over the internet with an invite code. */
+  isRemote?: boolean;
   /** 'online' | 'offline' — set by server during reconnect grace period */
   status: 'online' | 'offline';
 }

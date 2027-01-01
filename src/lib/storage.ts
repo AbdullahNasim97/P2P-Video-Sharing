@@ -10,6 +10,8 @@
  *   to the Nearcast keys the first time they are read.
  * Every access is wrapped: storage can be blocked (private mode, policies).
  */
+import { parseCode } from './remote';
+
 const KEYS = {
   name: 'nearcast_username',
   session: 'nearcast_session',
@@ -75,8 +77,24 @@ export function readStoredTheme(): string | null {
 }
 export const saveTheme = (theme: string) => rawWrite(local, KEYS.theme, theme);
 
+/** The internet invite of the room this tab hosts, so a reload does not change the code. */
+export function readInternetInvite(): { roomId: string; code: string } | null {
+  try {
+    const value = JSON.parse(rawRead(session, 'nearcast_internet') ?? 'null');
+    return typeof value?.roomId === 'string' && parseCode(String(value.code)) ? value : null;
+  } catch {
+    return null;
+  }
+}
+export const saveInternetInvite = (invite: { roomId: string; code: string } | null) =>
+  rawWrite(session, 'nearcast_internet', invite && JSON.stringify(invite));
+
+/** The invite code in the URL hash (#join=ABCD-...), or null. */
+export const readHashCode = () => (window.location.hash.startsWith('#join=') ? parseCode(window.location.hash) : null);
+
 /** The room named in the URL hash (#Room%20Name), or ''. */
 export function readHashRoom(): string {
+  if (readHashCode()) return '';
   try {
     return decodeURIComponent(window.location.hash.replace(/^#/, '')).trim();
   } catch {

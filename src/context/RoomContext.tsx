@@ -6,6 +6,7 @@ import { useMeshNetwork } from '../hooks/useMeshNetwork';
 import type { ChatMessage, RoomState, StreamStats, StatsHistory } from '../types';
 import { audioEngine } from '../lib/audioEngine';
 import { statsStore, useStreamStats, useStatsPolling } from '../lib/statsStore';
+import { REMOTE_PROBLEMS, type RemoteStatus } from '../lib/remote';
 import { bitrateFor, LATENCY_TARGET_MS, type ContentMode, type LatencyMode } from '../lib/webrtcConfig';
 
 // ─── Sub-Context Definitions ───────────────────────────────────────────────
@@ -82,7 +83,7 @@ const clearHash = () => {
 // ─── Provider ──────────────────────────────────────────────────────────────
 
 export const RoomProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { socket, selfPublicId, setInvitation } = useSignaling();
+  const { socket, selfPublicId, setInvitation, remoteCode, leaveRemote } = useSignaling();
   const { notify } = useNotification();
 
   const [roomState, setRoomState] = useState<RoomState | null>(null);
@@ -213,6 +214,15 @@ export const RoomProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (message === 'Room not found') clearHash();
     };
 
+    // Joining over the internet did not work, or the link broke for good.
+    const onRemoteFailed = (status: RemoteStatus) => {
+      setPasswordPrompt(null);
+      notify(REMOTE_PROBLEMS[status] ?? 'Could not join.', 'error');
+      resetRoom();
+      clearHash();
+    };
+
+    socket.on('remote-failed', onRemoteFailed);
     socket.on('room-joined', onRoomJoined);
     socket.on('room-state-update', onRoomUpdate);
     socket.on('room-closed', onRoomClosed);
@@ -225,6 +235,7 @@ export const RoomProvider: React.FC<{ children: React.ReactNode }> = ({ children
     socket.on('error', onError);
 
     return () => {
+      socket.off('remote-failed', onRemoteFailed);
       socket.off('room-joined', onRoomJoined);
       socket.off('room-state-update', onRoomUpdate);
       socket.off('room-closed', onRoomClosed);
@@ -284,7 +295,8 @@ export const RoomProvider: React.FC<{ children: React.ReactNode }> = ({ children
     socket?.emit('leave-room');
     resetRoom();
     clearHash();
-  }, [socket, resetRoom]);
+    if (remoteCode) leaveRemote();
+  }, [socket, resetRoom, remoteCode, leaveRemote]);
 
   const clearPasswordPrompt = useCallback(() => setPasswordPrompt(null), []);
   const clearBan = useCallback(() => setBanInfo(null), []);

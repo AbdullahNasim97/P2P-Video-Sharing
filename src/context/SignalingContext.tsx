@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { SIGNALING_SERVER } from '../lib/webrtcConfig';
+import { RemoteSocket, isFinal, type RemoteStatus } from '../lib/remote';
+import { REMOTE_DEPS } from '../lib/remoteDeps';
 import type { ChatMessage } from '../types';
 import { readStoredName, readSessionToken, saveName, saveSessionToken } from '../lib/storage';
 
@@ -45,6 +47,12 @@ interface SignalingContextType {
   lobbyState: LobbyState;
   invitation: Invitation | null;
   lobbyChatMessages: ChatMessage[];
+  /** The invite code of the room joined over the internet; null on the local network. */
+  remoteCode: string | null;
+  remoteStatus: RemoteStatus | null;
+  joinRemote: (code: string) => void;
+  /** Back to the local network. */
+  leaveRemote: () => void;
   setInvitation: (inv: Invitation | null) => void;
   setName: (name: string) => void;
   sendLobbyMessage: (text: string, from?: string) => void;
@@ -63,20 +71,30 @@ export const SignalingProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [lobbyState, setLobbyState] = useState<LobbyState>(EMPTY_LOBBY);
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [lobbyChatMessages, setLobbyChatMessages] = useState<ChatMessage[]>([]);
+  const [remoteCode, setRemoteCode] = useState<string | null>(null);
+  const [remoteStatus, setRemoteStatus] = useState<RemoteStatus | null>(null);
+  /** Session on the far computer; the one on this network stays untouched. */
+  const remoteToken = useRef('');
   const nameRef = useRef(readStoredName() || 'Anonymous');
 
   useEffect(() => {
-    const s = io(SIGNALING_SERVER, {
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
-    });
+    // A room elsewhere answers through a direct link that behaves like a socket.
+    const s = remoteCode
+      ? new RemoteSocket(remoteCode, REMOTE_DEPS, (status) => {
+        setRemoteStatus(status);
+        if (isFinal(status)) setRemoteCode(null);
+      }) as unknown as Socket
+      : io(SIGNALING_SERVER, {
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 5000,
+      });
 
     const handleConnect = () => {
       setIsConnected(true);
       setWasConnected(true);
       // The token lets the server put this tab back in its room after a reload or a dropped connection.
-      s.emit('set-name', { name: nameRef.current, sessionToken: readSessionToken() });
+      s.emit('set-name', { name: nameRef.current, sessionToken: remoteCode ? remoteToken.current : readSessionToken() });
     };
     const handleDisconnect = () => {
       setIsConnected(false);
@@ -86,7 +104,10 @@ export const SignalingProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setLobbyReady(false);
     };
     const onSession = ({ token, publicId }: { token: string; publicId: string }) => {
-      saveSessionToken(token);
+      if (remoteCode) {
+        remoteToken.current = token;
+        s.emit('join-room', {}); // the invite leads to one room
+      } else saveSessionToken(token);
       setSelfPublicId(publicId);
       setSessionReady(true);
     };
@@ -108,21 +129,35 @@ export const SignalingProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     s.on('invite-received', setInvitation);
     s.on('lobby-chat-history', onLobbyChatHistory);
     s.on('lobby-chat-message', onLobbyChatMessage);
+    if (remoteCode) for (const event of ['room-closed', 'kicked', 'banned']) s.on(event, () => setRemoteCode(null));
     setSocket(s);
 
     return () => {
       s.removeAllListeners();
       s.disconnect();
       setSocket(null);
+      setIsConnected(false);
+      setSessionReady(false);
+      setLobbyReady(false);
     };
+  }, [remoteCode]);
+
+  const joinRemote = useCallback((code: string) => {
+    remoteToken.current = '';
+    setRemoteStatus('finding');
+    setRemoteCode(code);
+  }, []);
+  const leaveRemote = useCallback(() => {
+    setRemoteStatus(null);
+    setRemoteCode(null);
   }, []);
 
   const setName = useCallback((name: string) => {
     const clean = name.trim() || 'Anonymous';
     nameRef.current = clean;
     saveName(clean);
-    socket?.emit('set-name', { name: clean, sessionToken: readSessionToken() });
-  }, [socket]);
+    socket?.emit('set-name', { name: clean, sessionToken: remoteCode ? remoteToken.current : readSessionToken() });
+  }, [socket, remoteCode]);
 
   // The server always uses the session's own name as the sender.
   const sendLobbyMessage = useCallback((text: string) => {
@@ -139,10 +174,14 @@ export const SignalingProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     lobbyState,
     invitation,
     lobbyChatMessages: lobbyChatMessages.map((m) => ({ ...m, isSelf: !!selfPublicId && m.senderId === selfPublicId })),
+    remoteCode,
+    remoteStatus,
+    joinRemote,
+    leaveRemote,
     setInvitation,
     setName,
     sendLobbyMessage,
-  }), [socket, isConnected, lobbyReady, wasConnected, sessionReady, selfPublicId, lobbyState, invitation, lobbyChatMessages, setName, sendLobbyMessage]);
+  }), [remoteCode, remoteStatus, joinRemote, leaveRemote, socket, isConnected, lobbyReady, wasConnected, sessionReady, selfPublicId, lobbyState, invitation, lobbyChatMessages, setName, sendLobbyMessage]);
 
   return <SignalingContext.Provider value={value}>{children}</SignalingContext.Provider>;
 };
