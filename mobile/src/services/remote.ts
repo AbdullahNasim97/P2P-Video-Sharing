@@ -50,7 +50,8 @@ const CONNECT_MS = 25_000;
 const GATHER_MS = 3_000;
 const REJOIN_MS = 60_000;
 const PING_MS = 5_000;
-const SILENCE_MS = 20_000;
+/** This many checks in a row without a word, and the other side is gone. */
+const MAX_SILENT = 6;
 /** Data channels carry at least 16 KB per message everywhere. */
 const CHUNK = 15_000;
 const MAX_MESSAGE = 400_000;
@@ -265,7 +266,7 @@ export async function isStrictNetwork(deps: RemoteDeps): Promise<boolean> {
 /** Sends and receives [event, payload] pairs, and notices when the other side is gone. */
 class Link {
   private parts = '';
-  private lastHeard = Date.now();
+  private silent = 0;
   private closed = false;
   private readonly timer: ReturnType<typeof setInterval>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -277,7 +278,7 @@ class Link {
     this.channel = channel;
     this.onClose = onClose;
     channel.onmessage = ({ data }: { data: unknown }) => {
-      this.lastHeard = Date.now();
+      this.silent = 0;
       if (typeof data !== 'string') return;
       this.parts += data.slice(1);
       if (this.parts.length > MAX_MESSAGE) return this.close();
@@ -291,7 +292,9 @@ class Link {
     };
     channel.onclose = () => this.close();
     this.timer = setInterval(() => {
-      if (Date.now() - this.lastHeard > SILENCE_MS) this.close();
+      // Counted, not timed: a phone that was paused has messages waiting to be read.
+      this.silent += 1;
+      if (this.silent > MAX_SILENT) this.close();
       else this.send('~ping');
     }, PING_MS);
   }
