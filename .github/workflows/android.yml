@@ -1,0 +1,47 @@
+# Builds the Android app. It is signed with a throwaway key, so a file from here
+# does not install over one from elsewhere until it is signed again.
+name: Android
+
+on:
+  push:
+    branches: [main, features]
+    paths: [mobile/**, .github/workflows/android.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - run: npm ci --prefix mobile
+      - name: Make a throwaway key
+        run: keytool -genkeypair -keystore mobile/android/app/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 365 -dname CN=test
+      - name: Build
+        working-directory: mobile/android
+        env:
+          NODE_ENV: production
+        run: gradle assembleRelease --console=plain -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nearcast-Android
+          path: mobile/android/app/build/outputs/apk/release/*.apk
